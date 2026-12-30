@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Tennis Match Analyse</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#0a1f26">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tennis Analyse">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f4f5;color:#0a1f26;font-family:system-ui,-apple-system,sans-serif;-webkit-text-size-adjust:100%}
+#app{max-width:480px;margin:0 auto;padding:max(16px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px;min-height:100vh}
+h1{font-size:28px;margin:4px 0;line-height:1.15}h2{font-size:16px;margin:6px 0 0}
+button,input,select,textarea{font-family:inherit;font-size:17px;color:#0a1f26}
+button{cursor:pointer;min-height:52px;border-radius:14px;border:1px solid #c5ccd0;background:#fff;font-weight:700;padding:8px 12px;touch-action:manipulation}
+.red{background:#c4253c;color:#fff;border-color:#c4253c}.dark{background:#0a1f26;color:#fff;border-color:#0a1f26}
+.out{border:2px solid #0a1f26}.big{min-height:120px;font-size:26px;border-radius:20px}.mid{min-height:88px;font-size:20px;border-radius:18px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.link{border:0;background:none;padding:0;min-height:44px}
+.card{background:#fff;border-radius:14px;padding:14px}
+.small{font-size:13px;color:#56646a}
+label{display:flex;flex-direction:column;gap:6px;font-weight:700;font-size:15px}
+input[type=text],select,textarea{width:100%;min-height:52px;padding:8px 14px;border-radius:14px;border:1px solid #c5ccd0;background:#fff;font-weight:400}
+.board{background:#0a1f26;color:#fff;border-radius:16px;padding:14px;font-weight:700;font-size:19px;display:grid;gap:10px 6px;align-items:center}
+.board span{text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.board .n{text-align:left}
+.board .pt{border-radius:8px;background:#24383f;padding:3px 0}.board .pt.a{background:#c4253c}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#d8f34e;margin-left:8px}
+.spacer{margin-top:auto}
+.tabs{display:flex;gap:6px;overflow-x:auto}.tabs button{min-height:44px;white-space:nowrap}
+.sec{text-align:center;font-size:13px;font-weight:700;color:#56646a;letter-spacing:.06em;margin-top:8px}
+.st{display:grid;grid-template-columns:1fr 1fr;gap:2px 8px;font-size:14px;margin:10px 0 4px}
+.st b{font-size:16px}.st .l{grid-column:1/-1;order:-1;font-weight:700;text-align:center}.st .r{text-align:right}
+.bars{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.bar{height:9px;background:#e8eaec;border-radius:5px;display:flex;overflow:hidden}.bar.left{justify-content:flex-end}
+.bar i{display:block;background:#c4253c}.bar.right i{background:#0a1f26}
+.warn{background:#fff3cd;border-radius:12px;padding:12px;font-size:14px}
+.modal{position:fixed;inset:0;background:rgba(10,31,38,.75);display:flex;align-items:center;justify-content:center;padding:16px;z-index:9}
+.modal>div{background:#fff;border-radius:16px;padding:16px;width:100%;max-width:440px;max-height:90vh;overflow:auto;display:flex;flex-direction:column;gap:12px}
+.sheet{position:fixed;inset:0;background:#fff;z-index:9;overflow:auto;padding:4px 8px}.sheet>div{max-width:480px;margin:0 auto;transform-origin:top center}
+.shot{width:100%;border-collapse:collapse;font-size:12px}.shot td,.shot th{padding:2px 0;text-align:center;line-height:15px}.shot td:first-child,.shot th:first-child{text-align:left;white-space:nowrap}.shot td:last-child,.shot th:last-child{text-align:right;white-space:nowrap}.shot tr th.h{text-align:center;color:#56646a;font-size:11px;padding-top:5px;border-bottom:1px solid #c5ccd0}.shot small{color:#56646a}
+</style>
+</head>
+<body>
+<div id="app"><noscript>Diese App braucht JavaScript. Auf dem iPhone bitte in einer HTML-Viewer-App öffnen.</noscript><p>Wenn dieser Text stehen bleibt, führt dieses Programm die App nicht aus. Bitte öffne die Datei in einem Browser oder in einer HTML-Viewer-App.</p></div>
+<script>
+'use strict';
+// ---------- Speicher ----------
+var KEY='tma-v1', storageOk=true, data={matches:[],me:''};
+try{var raw=localStorage.getItem(KEY); if(raw)data=JSON.parse(raw); localStorage.setItem(KEY+'-t','1'); localStorage.removeItem(KEY+'-t');}catch(e){storageOk=false}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(data));storageOk=true}catch(e){storageOk=false}}
+
+// ---------- Zählweise ----------
+var FORMATS={mtb:{name:'2 Sätze + Match-Tiebreak',need:2,to:6,mt:true},b3:{name:'2 Gewinnsätze',need:2,to:6},b5:{name:'3 Gewinnsätze',need:3,to:6},short:{name:'Kurzsätze bis 4 + Match-Tiebreak',need:2,to:4,mt:true}};
+function replay(m){
+  var f=FORMATS[m.format]||FORMATS.mtb, s={sets:[],games:[0,0],pts:[0,0],won:[0,0],tb:false,mtb:false,done:false,winner:null,server:m.first,info:[],gamesLog:[]};
+  var played=0, tbStart=0;
+  function endSet(){s.sets.push(s.mtb?{g:s.pts.slice(),mtb:true}:{g:s.games.slice()});var w=s.mtb?(s.pts[0]>s.pts[1]?0:1):(s.games[0]>s.games[1]?0:1);s.won[w]++;s.games=[0,0];s.pts=[0,0];s.tb=false;s.mtb=false;
+    if(s.won[w]>=f.need){s.done=true;s.winner=w}else if(f.mt&&s.won[0]===1&&s.won[1]===1){s.tb=true;s.mtb=true;tbStart=played%2?1-m.first:m.first}}
+  function serverNow(){var base=played%2?1-m.first:m.first;if(!s.tb)return base;var n=s.pts[0]+s.pts[1];return Math.floor((n+1)/2)%2?1-tbStart:tbStart}
+  for(var i=0;i<m.points.length&&!s.done;i++){
+    var p=m.points[i], sv=serverNow(), rv=1-sv, w=p.w, l=1-w;
+    var bp=!s.tb&&s.pts[rv]>=3&&(m.noAd||s.pts[rv]>s.pts[sv]);
+    var deuce=!s.tb&&s.pts[0]>=3&&s.pts[0]===s.pts[1];
+    s.info.push({set:s.sets.length,server:sv,w:w,serve:p.s,k:p.k,h:p.h,bp:bp,deuce:deuce,tb:s.tb});
+    s.pts[w]++;
+    if(s.tb){
+      var goal=s.mtb?10:7;
+      if(s.pts[w]>=goal&&s.pts[w]-s.pts[l]>=2){
+        if(s.mtb){endSet()}else{s.games[w]++;s.gamesLog.push({set:s.sets.length,w:w,server:tbStart,tb:true});played++;endSet()}
+      }
+    }else if(s.pts[w]>=4&&(m.noAd||s.pts[w]-s.pts[l]>=2)){
+      s.gamesLog.push({set:s.sets.length,w:w,server:sv,tb:false});s.games[w]++;s.pts=[0,0];played++;
+      if(s.games[w]>=f.to&&s.games[w]-s.games[l]>=2)endSet();
+      else if(s.games[0]===f.to&&s.games[1]===f.to){s.tb=true;tbStart=played%2?1-m.first:m.first}
+    }
+  }
+  s.server=serverNow();
+  if(!s.done&&(m.retired===0||m.retired===1)){
+    if(s.info.length&&s.info[s.info.length-1].set===s.sets.length)s.sets.push(s.mtb?{g:s.pts.slice(),mtb:true}:{g:s.games.slice()});
+    s.done=true;s.retired=m.retired;s.winner=1-m.retired;
+  }
+  return s;
+}
+function pointText(s,i,noAd){if(s.tb)return String(s.pts[i]);var a=s.pts[i],b=s.pts[1-i];if(a>=3&&b>=3){if(a===b)return '40';return a>b?'AD':'40'}return ['0','15','30','40'][Math.min(a,3)]}
+
+// ---------- Statistik ----------
+function blank(){return {ace:0,df:0,sv:0,in1:0,w1:0,n1:0,w2:0,n2:0,bpF:0,bpS:0,r1w:0,r1n:0,r2w:0,r2n:0,bpC:0,bpW:0,spw:0,rpw:0,rpn:0,tot:0,sgW:0,sgN:0,rgW:0,rgN:0,g:0,gn:0,winF:0,winB:0,feF:0,feB:0,ueF:0,ueB:0,deW:0,deN:0,tbW:0,tbN:0,streak:0}}
+function stats(s,set){
+  var t=[blank(),blank()],run=[0,0];
+  s.info.forEach(function(p){
+    if(set!==null&&p.set!==set)return;
+    var S=t[p.server],R=t[1-p.server],W=t[p.w],L=t[1-p.w],sw=p.w===p.server;
+    S.sv++;R.rpn++;W.tot++;
+    if(p.serve===1){S.in1++;S.n1++;R.r1n++;if(sw)S.w1++;else R.r1w++}else{S.n2++;R.r2n++;if(sw)S.w2++;else R.r2w++}
+    if(sw)S.spw++;else R.rpw++;
+    if(p.k==='ace')S.ace++;
+    if(p.k==='df')S.df++;
+    if(p.k==='win')W['win'+p.h]++;
+    if(p.k==='fe')L['fe'+p.h]++;
+    if(p.k==='ue')L['ue'+p.h]++;
+    if(p.bp){S.bpF++;R.bpC++;if(sw)S.bpS++;else R.bpW++}
+    if(p.deuce){t[0].deN++;t[1].deN++;W.deW++}
+    if(p.tb){t[0].tbN++;t[1].tbN++;W.tbW++}
+    run[p.w]++;run[1-p.w]=0;W.streak=Math.max(W.streak,run[p.w]);
+  });
+  s.gamesLog.forEach(function(g){
+    if(set!==null&&g.set!==set)return;
+    t[g.w].g++;t[0].gn++;t[1].gn++;
+    if(g.tb)return;
+    t[g.server].sgN++;t[1-g.server].rgN++;
+    if(g.w===g.server)t[g.w].sgW++;else t[g.w].rgW++;
+  });
+  return t;
+}
+function pct(a,b){return b?Math.round(a/b*100):0}
+function frac(a,b){return {v:b?pct(a,b)+'%':'–',d:'('+a+'/'+b+')',x:b?a/b:0}}
+function num(a,max){return {v:String(a),d:'',x:max?a/max:0}}
+function sections(t){
+  var a=t[0],b=t[1];
+  function F(label,fn){return [label,fn(a),fn(b)]}
+  function N(label,key){var m=Math.max(a[key],b[key]);return [label,num(a[key],m),num(b[key],m)]}
+  return [
+    ['AUFSCHLAG',[N('Asse','ace'),N('Doppelfehler','df'),F('1. Aufschlag im Feld',function(p){return frac(p.in1,p.sv)}),F('Gewonnene Punkte 1. Aufschlag',function(p){return frac(p.w1,p.n1)}),F('Gewonnene Punkte 2. Aufschlag',function(p){return frac(p.w2,p.n2)}),F('Abgewehrte Breakbälle',function(p){return frac(p.bpS,p.bpF)})]],
+    ['RETURN',[F('Punkte Return 1. Aufschlag',function(p){return frac(p.r1w,p.r1n)}),F('Punkte Return 2. Aufschlag',function(p){return frac(p.r2w,p.r2n)}),F('Gewonnene Breakbälle',function(p){return frac(p.bpW,p.bpC)})]],
+    ['PUNKTE',[F('Gewonnene Aufschlagpunkte',function(p){return frac(p.spw,p.sv)}),F('Gewonnene Returnpunkte',function(p){return frac(p.rpw,p.rpn)}),F('Gewonnene Gesamtpunkte',function(p){return frac(p.tot,a.tot+b.tot)})]],
+    ['SPIELE',[F('Gewonnene Aufschlagspiele',function(p){return frac(p.sgW,p.sgN)}),F('Gewonnene Returnspiele',function(p){return frac(p.rgW,p.rgN)}),F('Gewonnene Spiele insgesamt',function(p){return frac(p.g,p.gn)})]],
+    ['SCHLÄGE',[N('Winner Vorhand','winF'),N('Winner Rückhand','winB'),N('Erzwungene Fehler Vorhand','feF'),N('Erzwungene Fehler Rückhand','feB'),N('Unerzwungene Fehler Vorhand','ueF'),N('Unerzwungene Fehler Rückhand','ueB')]],
+    ['WEITERE',[F('Punkte bei Einstand',function(p){return frac(p.deW,p.deN)}),F('Punkte im Tiebreak',function(p){return frac(p.tbW,p.tbN)}),N('Längste Punkteserie','streak')]]
+  ];
+}
+function hints(t,me){
+  var a=t[0],out=[];
+  function add(ok,score,text){if(ok)out.push([score,text])}
+  function rate(x,n,ref,good,bad){if(n<5)return;var d=x/n-ref;if(d>=.08)add(true,d,'Stärke: '+good+' ('+pct(x,n)+'%).');if(d<=-.08)add(true,-d,'Schwäche: '+bad+' ('+pct(x,n)+'%).')}
+  rate(a.in1,a.sv,.6,'Dein 1. Aufschlag kommt sicher','Zu wenige 1. Aufschläge im Feld');
+  rate(a.w1,a.n1,.65,'Viele Punkte nach dem 1. Aufschlag','Wenige Punkte nach dem 1. Aufschlag');
+  rate(a.w2,a.n2,.48,'Starker 2. Aufschlag','Wenige Punkte nach dem 2. Aufschlag');
+  rate(a.r1w,a.r1n,.32,'Gutes Return-Spiel gegen den 1. Aufschlag','Schwacher Return gegen den 1. Aufschlag');
+  rate(a.r2w,a.r2n,.52,'Du nutzt den 2. Aufschlag des Gegners','Du nutzt den 2. Aufschlag des Gegners zu wenig');
+  var ue=a.ueF+a.ueB;
+  if(ue>=6&&a.ueF>=a.ueB*1.6)out.push([.3,'Schwäche: Die meisten unerzwungenen Fehler kommen mit der Vorhand ('+a.ueF+' von '+ue+').']);
+  if(ue>=6&&a.ueB>=a.ueF*1.6)out.push([.3,'Schwäche: Die meisten unerzwungenen Fehler kommen mit der Rückhand ('+a.ueB+' von '+ue+').']);
+  return out.sort(function(x,y){return y[0]-x[0]}).slice(0,3).map(function(x){return x[1]});
+}
+
+// ---------- Oberfläche ----------
+var view='home', cur=null, step={s:1,in:false,w:null}, tab=null, draft=null;
+var app=document.getElementById('app');
+function esc(x){return String(x).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function btn(label,act,cls,arg){return '<button type="button" class="'+(cls||'')+'" data-a="'+act+'"'+(arg!==undefined?' data-v="'+esc(arg)+'"':'')+'>'+label+'</button>'}
+function go(v){view=v;render();window.scrollTo(0,0)}
+function match(){return data.matches.filter(function(m){return m.id===cur})[0]}
+function names(m){return [m.me,m.opp]}
+function dateText(d){var x=new Date(d);return x.getDate()+'.'+(x.getMonth()+1)+'.'+x.getFullYear()}
+function setsText(s){return s.sets.map(function(x){return (x.mtb?'['+x.g[0]+':'+x.g[1]+']':x.g[0]+':'+x.g[1])}).join(' ')}
+function board(m,s){
+  var cols=s.sets.length+(s.done?0:1), h='<div class="board" style="grid-template-columns:minmax(0,1fr) repeat('+cols+',34px)'+(s.done?'':' 52px')+'">';
+  [0,1].forEach(function(i){
+    h+='<span class="n">'+esc(names(m)[i])+(!s.done&&s.server===i?'<i class="dot" title="Aufschlag"></i>':'')+'</span>';
+    s.sets.forEach(function(x){h+='<span>'+x.g[i]+'</span>'});
+    if(!s.done)h+='<span>'+(s.mtb?'–':s.games[i])+'</span><span class="pt'+(i===0?' a':'')+'">'+pointText(s,i)+'</span>';
+  });
+  return h+'</div>';
+}
+function warn(){return storageOk?'':'<div class="warn"><b>Achtung: Hier kann nichts gespeichert werden.</b> Schließt du die App, sind die Matches weg. Sichere sie über „Alle sichern“ oder öffne die Datei in einer anderen App.</div>'}
+
+var screens={
+home:function(){
+  var h='<h1>Tennis Match<br>Analyse</h1>'+warn()+btn('+ Neues Match','new','red mid');
+  if(!data.matches.length)h+='<div class="card small">Noch keine Matches gespeichert.</div>';
+  else h+='<h2>Matches</h2>';
+  data.matches.slice().reverse().forEach(function(m){
+    var s=replay(m), status=s.done?(s.winner===0?'Sieg':'Niederlage')+(s.retired!==undefined?' durch Aufgabe':''):'läuft noch';
+    h+='<div class="card"><div class="row"><div><b>gegen '+esc(m.opp)+'</b><div class="small">'+dateText(m.date)+' · '+esc(m.surface)+'</div></div><div style="text-align:right"><b>'+(setsText(s)||s.games.join(':'))+'</b><div class="small">'+status+'</div></div></div><div class="two" style="margin-top:10px">'+btn(s.done?'Statistik':'Fortsetzen','open','dark',m.id)+btn('Löschen','del','',m.id)+'</div></div>';
+  });
+  return h+'<div class="spacer two">'+btn('Alle sichern','export')+btn('Match laden','import')+'</div>';
+},
+new:function(){
+  var d=draft;
+  var h=btn('‹ Start','home','link')+'<h1>Neues Match</h1>'+
+  '<label>Name des Gegners<input type="text" id="opp" value="'+esc(d.opp)+'" placeholder="Name eingeben" autocomplete="off"></label>'+
+  '<label>Dein Name<input type="text" id="me" value="'+esc(d.me)+'" placeholder="Dein Name" autocomplete="off"></label>'+
+  '<label>Belag<select id="surface">'+['Sand','Hartplatz','Teppich','Rasen','Halle'].map(function(x){return '<option'+(x===d.surface?' selected':'')+'>'+x+'</option>'}).join('')+'</select></label>'+
+  '<label>Format<select id="format">'+Object.keys(FORMATS).map(function(k){return '<option value="'+k+'"'+(k===d.format?' selected':'')+'>'+FORMATS[k].name+'</option>'}).join('')+'</select></label>'+
+  '<label style="flex-direction:row;align-items:center;min-height:44px"><input type="checkbox" id="noAd" style="width:24px;height:24px"'+(d.noAd?' checked':'')+'> No-Ad (bei Einstand entscheidet ein Punkt)</label>'+
+  '<div><b style="font-size:15px">Wer schlägt zuerst auf?</b><div class="two" style="margin-top:6px">'+btn('Ich','first',d.first===0?'dark':'out',0)+btn('Gegner','first',d.first===1?'dark':'out',1)+'</div></div>';
+  return h+btn('Match starten','start','red mid spacer');
+},
+live:function(){
+  var m=match(), s=replay(m), n=names(m);
+  var h='<div class="row">'+btn('‹ Start','home','link')+btn('Statistik','stats')+'</div>'+warn()+board(m,s);
+  if(s.done){return h+'<h1>'+esc(n[s.winner])+' gewinnt</h1>'+(s.retired!==undefined?'<div>'+esc(n[s.retired])+' hat aufgegeben.</div>':'')+btn('Zur Auswertung','stats','red mid')+btn('↶ Rückgängig','undo','spacer')}
+  if(!step.in){
+    h+='<div class="spacer"><h1>'+step.s+'. Aufschlag</h1><div class="small">'+esc(n[s.server])+' schlägt auf'+(s.tb?(s.mtb?' · Match-Tiebreak':' · Tiebreak'):'')+'</div></div>'+btn('Im Feld','in','dark big')+'<div class="two">'+(step.s===1?btn('Fehler','fault','out mid'):btn('Doppelfehler','df','out mid'))+btn('Ass','ace','red mid')+'</div>';
+  }else if(step.w===null){
+    h+='<h1 class="spacer">Wer gewinnt den Punkt?</h1>'+btn(esc(n[0]),'who','red big',0)+btn(esc(n[1]),'who','dark big',1);
+  }else{
+    var w=step.w,l=1-w;
+    function pair(k,cls){return '<div class="two">'+btn('Vorhand','end',cls,k+':F')+btn('Rückhand','end',cls,k+':B')+'</div>'}
+    h+='<div><div style="color:#a51d32;font-weight:700">Punkt für '+esc(n[w])+'</div><h1>Wie endet der Punkt?</h1></div><h2>Winner von '+esc(n[w])+'</h2>'+pair('win','red mid')+'<h2>Erzwungener Fehler von '+esc(n[l])+'</h2>'+pair('fe','out mid')+'<h2>Unerzwungener Fehler von '+esc(n[l])+'</h2>'+pair('ue','dark mid');
+  }
+  return h+btn('↶ Rückgängig','undo',step.w!==null||!step.in?'spacer':'')+btn('Match vorzeitig beenden (Aufgabe)','retire','link');
+},
+stats:function(){
+  var m=match(), s=replay(m), n=names(m);
+  var count=s.info.length?s.info[s.info.length-1].set+1:0;
+  if(tab!==null&&tab>=count)tab=null;
+  var t=stats(s,tab);
+  var h='<div class="row">'+btn('‹ Start','home','link')+(s.done?btn('Zum Spielstand','live'):btn('Weiter erfassen','live','red'))+'</div>'+board(m,s)+'<div class="tabs">'+btn('Spiel','tab',tab===null?'dark':'','all');
+  for(var i=0;i<count;i++)h+=btn(s.sets[i]&&s.sets[i].mtb||(i===s.sets.length&&s.mtb)?'Match-TB':'Satz '+(i+1),'tab',tab===i?'dark':'',i);
+  h+='</div>';
+  if(!s.info.length)return h+'<div class="card">Noch keine Punkte erfasst.</div>';
+  h+='<div class="row small"><b style="color:#c4253c">● '+esc(n[0])+'</b><b style="color:#0a1f26">'+esc(n[1])+' ●</b></div>';
+  var hi=hints(t,n[0]);
+  if(hi.length)h+='<div class="card"><b>Auffällig bei '+esc(n[0])+'</b>'+hi.map(function(x){return '<p style="margin:8px 0 0;font-size:15px">'+esc(x)+'</p>'}).join('')+'</div>';
+  sections(t).forEach(function(sec){
+    h+='<div class="sec">'+sec[0]+'</div><div class="card">';
+    sec[1].forEach(function(r){
+      h+='<div class="st"><div><b>'+r[1].v+'</b> <span class="small">'+r[1].d+'</span></div><div class="l">'+r[0]+'</div><div class="r"><span class="small">'+r[2].d+'</span> <b>'+r[2].v+'</b></div></div><div class="bars"><div class="bar left"><i style="width:'+Math.round(r[1].x*100)+'%"></i></div><div class="bar right"><i style="width:'+Math.round(r[2].x*100)+'%"></i></div></div>';
+    });
+    h+='</div>';
+  });
+  h+='<div class="sec">PUNKTEVERLAUF</div><div class="card">'+curve(s,tab)+'<div class="small">Über der Linie führt '+esc(n[0])+' nach Punkten, darunter '+esc(n[1])+'.</div></div>';
+  return h+btn('Screenshot-Ansicht','shot','red mid')+btn('Auswertung als Text kopieren','report')+btn('Match-Code zum Weitergeben','exportOne');
+}};
+function curve(s,set){
+  var d=0,v=[0];s.info.forEach(function(p){if(set!==null&&p.set!==set)return;d+=p.w===0?1:-1;v.push(d)});
+  var max=Math.max(3,Math.max.apply(null,v.map(Math.abs)));
+  var pts=v.map(function(y,i){return (i/Math.max(1,v.length-1)*300).toFixed(1)+','+(60-y/max*54).toFixed(1)}).join(' ');
+  return '<svg viewBox="0 0 300 120" style="width:100%" role="img" aria-label="Punkteverlauf"><line x1="0" x2="300" y1="60" y2="60" stroke="#c5ccd0"/><polyline points="'+pts+'" fill="none" stroke="#c4253c" stroke-width="2"/></svg>';
+}
+function render(){app.innerHTML=screens[view]()}
+
+// ---------- Dialoge, Teilen, Sichern ----------
+function modal(html){var d=document.createElement('div');d.className='modal';d.innerHTML='<div>'+html+'</div>';document.body.appendChild(d);return d}
+function closeModal(){var d=document.querySelector('.modal,.sheet');if(d)d.remove()}
+// Ein Punkt wird zu einem Zeichen, damit der Match-Code kurz bleibt
+var ABC='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmn',KINDS=['ace','df','win','fe','ue'];
+function encode(m){
+  var head=[m.id,m.date,m.me,m.opp,m.surface,m.format,m.noAd?1:0,m.first,m.retired===undefined?-1:m.retired];
+  var pts=m.points.map(function(p){return ABC[((KINDS.indexOf(p.k)*2+(p.h==='B'?1:0))*2+(p.s-1))*2+p.w]}).join('');
+  return 'TMA1.'+encodeURIComponent(JSON.stringify(head)).replace(/\./g,'%2E')+'.'+pts+'.ENDE';
+}
+function decode(code){
+  var a=code.split('.'),d=JSON.parse(decodeURIComponent(a[1]));
+  var m={id:d[0],date:d[1],me:d[2],opp:d[3],surface:d[4],format:d[5],noAd:!!d[6],first:d[7],points:a[2].split('').map(function(c){
+    var n=ABC.indexOf(c);if(n<0)throw new Error('Zeichen');var k=KINDS[Math.floor(n/8)];
+    return {w:n%2,s:Math.floor(n/2)%2+1,k:k,h:k==='ace'||k==='df'?null:(Math.floor(n/4)%2?'B':'F')}})};
+  if(d[8]===0||d[8]===1)m.retired=d[8];
+  return m;
+}
+function validMatch(m){return m&&typeof m.id==='string'&&typeof m.opp==='string'&&typeof m.me==='string'&&(m.first===0||m.first===1)&&Array.isArray(m.points)}
+function load(text){
+  var list=[];
+  (text.replace(/\s+/g,'').match(/TMA1\.[^.]+\.[A-Za-n]*\.ENDE/g)||[]).forEach(function(c){try{var m=decode(c);if(validMatch(m))list.push(m)}catch(e){}});
+  closeModal();
+  if(!list.length){modal('<b>Kein vollständiger Match-Code gefunden.</b><div class="small">Kopiere die ganze Nachricht, von „TMA1“ bis „ENDE“.</div>'+btn('OK','close','dark'));return}
+  list.forEach(function(m){var i=data.matches.findIndex(function(x){return x.id===m.id});if(i<0)data.matches.push(m);else if(data.matches[i].points.length<=m.points.length)data.matches[i]=m});
+  save();modal('<b>'+list.length+(list.length===1?' Match geladen.':' Matches geladen.')+'</b>'+btn('OK','close','dark'));render();
+}
+function copyDialog(title,text){
+  modal('<b>'+title+'</b>'+btn('Kopieren','copy','red')+'<div class="small" id="msg">Danach in WhatsApp oder Mail einfügen.</div><textarea id="out" rows="6" readonly>'+esc(text)+'</textarea>'+btn('Schließen','close'));
+}
+function copy(){
+  var t=document.getElementById('out'),msg=document.getElementById('msg'),ok=false;
+  function done(y){msg.textContent=y?'Kopiert. Jetzt in WhatsApp oder Mail einfügen.':'Kopieren hat nicht geklappt. Halte den Text unten gedrückt, wähle „Alles auswählen“ und dann „Kopieren“.';if(!y)t.removeAttribute('readonly')}
+  t.focus();t.select();try{t.setSelectionRange(0,t.value.length);ok=document.execCommand('copy')}catch(e){}
+  if(ok)return done(true);
+  try{navigator.clipboard.writeText(t.value).then(function(){done(true)},function(){done(false)})}catch(e){done(false)}
+}
+function exportData(list){
+  if(!list.length){modal('<b>Noch keine Matches zum Sichern.</b>'+btn('OK','close','dark'));return}
+  copyDialog(list.length===1?'Match-Code':'Code für alle Matches',list.map(encode).join('\n'));
+}
+function importDialog(){
+  modal('<b>Match laden</b><div class="small">Den Match-Code hier einfügen (lange drücken, dann „Einsetzen“):</div><textarea id="in" rows="6"></textarea>'+btn('Code laden','load','red')+btn('Schließen','close'));
+}
+function period(){var m=match(),s=replay(m);return tab===null?'Ganzes Match':(s.sets[tab]&&s.sets[tab].mtb?'Match-Tiebreak':'Satz '+(tab+1))}
+function report(){
+  var m=match(),s=replay(m),n=names(m),out=['Tennis Match Analyse, '+dateText(m.date),n[0]+' gegen '+n[1]+': '+(setsText(s)||s.games.join(':'))+(s.retired!==undefined?' ('+n[s.retired]+' gab auf)':''),period(),'Werte: '+n[0]+' | '+n[1]];
+  sections(stats(s,tab)).forEach(function(x){out.push('',x[0]);x[1].forEach(function(r){out.push(r[0]+': '+[r[1].v,r[1].d].join(' ').trim()+' | '+[r[2].v,r[2].d].join(' ').trim())})});
+  return out.join('\n');
+}
+// Alle Werte auf einer Bildschirmseite, damit ein einziger Screenshot reicht
+function shot(){
+  var m=match(),s=replay(m),n=names(m);
+  var h='<div style="text-align:center;font-weight:700">'+esc(setsText(s)||s.games.join(':'))+(s.retired!==undefined?' (Aufgabe)':'')+'<div class="small">'+dateText(m.date)+' · '+period()+'</div></div><table class="shot"><tr><th style="color:#c4253c">'+esc(n[0])+'</th><th></th><th>'+esc(n[1])+'</th></tr>';
+  sections(stats(s,tab)).forEach(function(x){h+='<tr><th colspan="3" class="h">'+x[0]+'</th></tr>';x[1].forEach(function(r){h+='<tr><td>'+r[1].v+' <small>'+r[1].d+'</small></td><td>'+r[0]+'</td><td><small>'+r[2].d+'</small> '+r[2].v+'</td></tr>'})});
+  var d=document.createElement('div');d.className='sheet';d.setAttribute('data-a','close');d.innerHTML='<div>'+h+'</table><div class="small" style="text-align:center">Screenshot machen, dann zum Schließen tippen</div></div>';
+  document.body.appendChild(d);
+  var box=d.firstChild,f=Math.min(1,(window.innerHeight-8)/box.offsetHeight);box.style.transform='scale('+f+')';
+}
+
+// ---------- Aktionen ----------
+function readDraft(){['opp','me','surface','format'].forEach(function(k){var e=document.getElementById(k);if(e)draft[k]=e.value});var c=document.getElementById('noAd');if(c)draft.noAd=c.checked}
+function addPoint(w,k,h){var m=match();m.points.push({w:w,s:step.s,k:k,h:h||null});save();step={s:1,in:false,w:null};var s=replay(m);if(s.done){tab=null;go('stats')}else go('live')}
+var actions={
+  home:function(){go('home')},
+  new:function(){draft={opp:'',me:data.me||'',surface:'Sand',format:'mtb',noAd:false,first:0};go('new')},
+  first:function(v){readDraft();draft.first=Number(v);render()},
+  start:function(){
+    readDraft();var m={id:'m'+Date.now(),date:Date.now(),opp:draft.opp.trim()||'Gegner',me:draft.me.trim()||'Ich',surface:draft.surface,format:draft.format,noAd:draft.noAd,first:draft.first,points:[]};
+    data.me=draft.me.trim();data.matches.push(m);save();cur=m.id;step={s:1,in:false,w:null};go('live')},
+  open:function(v){cur=v;step={s:1,in:false,w:null};tab=null;go(replay(match()).done?'stats':'live')},
+  del:function(v){modal('<b>Dieses Match endgültig löschen?</b>'+btn('Ja, löschen','delYes','red',v)+btn('Abbrechen','close'))},
+  delYes:function(v){data.matches=data.matches.filter(function(m){return m.id!==v});save();closeModal();render()},
+  stats:function(){tab=null;go('stats')},
+  live:function(){go('live')},
+  tab:function(v){tab=v==='all'?null:Number(v);render()},
+  in:function(){step.in=true;render()},
+  fault:function(){step.s=2;render()},
+  df:function(){var s=replay(match());addPoint(1-s.server,'df')},
+  ace:function(){var s=replay(match());addPoint(s.server,'ace')},
+  who:function(v){step.w=Number(v);render()},
+  end:function(v){var a=v.split(':');addPoint(step.w,a[0],a[1])},
+  retire:function(){var n=names(match());modal('<b>Wer gibt auf?</b><div class="small">Das Match wird beendet. Mit „Rückgängig“ kannst du das zurücknehmen.</div>'+btn(esc(n[0])+' gibt auf','retireYes','red',0)+btn(esc(n[1])+' gibt auf','retireYes','dark',1)+btn('Abbrechen','close'))},
+  retireYes:function(v){match().retired=Number(v);save();closeModal();step={s:1,in:false,w:null};tab=null;go('stats')},
+  undo:function(){
+    var x=match();if(x.retired!==undefined){delete x.retired;save();step={s:1,in:false,w:null};render();return}
+    if(step.w!==null)step.w=null;else if(step.in)step.in=false;else if(step.s===2)step.s=1;
+    else{var m=match();if(m.points.length){var p=m.points.pop();save();step={s:p.s,in:p.k!=='ace'&&p.k!=='df',w:p.k!=='ace'&&p.k!=='df'?p.w:null}}}
+    render()},
+  export:function(){exportData(data.matches)},
+  exportOne:function(){exportData([match()])},
+  import:importDialog,
+  load:function(){load(document.getElementById('in').value)},
+  close:closeModal,
+  copy:copy,
+  report:function(){copyDialog('Auswertung als Text',report())},
+  shot:shot
+};
+var lastTap=0;
+document.addEventListener('click',function(e){
+  var b=e.target.closest('[data-a]');if(!b)return;
+  var now=Date.now();if(now-lastTap<250)return;lastTap=now; // gegen versehentliches Doppeltippen
+  actions[b.getAttribute('data-a')](b.getAttribute('data-v'));
+});
+render();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(function(){});
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(function(){});
+</script>
+</body>
+</html>
